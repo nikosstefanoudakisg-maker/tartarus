@@ -1,7 +1,7 @@
-From 38f72f475593717f36d7b34194c8038dfc91ad6b Mon Sep 17 00:00:00 2001
+From 4279cc3e8584489d7863c542bc11f21794f9f63f Mon Sep 17 00:00:00 2001
 From: Nikos <nikos.stefanoudakis.g@gmail.com>
 Date: Sun, 18 Oct 2026 04:55:43 +0300
-Subject: [PATCH 2/2] Auto Screenshot page: switch for the still picture, and
+Subject: [PATCH 2/3] Auto Screenshot page: switch for the still picture, and
  how long each picture waited
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_017kDHzmcro361XiXmSqryRz
  2 files changed, 15 insertions(+), 6 deletions(-)
 
 diff --git a/follow.html b/follow.html
-index b46661d..f8dbcac 100644
+index 4c28e44..0e50a9a 100644
 --- a/follow.html
 +++ b/follow.html
 @@ -423,6 +423,7 @@
@@ -27,13 +27,13 @@ index b46661d..f8dbcac 100644
      <ul class="facts">
        <li><b>Nothing before you agree.</b> Until you agree at the bottom of this page, its controls stay hidden: nothing can open your log or see any window, and the board analyzer takes no pictures.</li>
        <li><b>One file, read only.</b> It reads the game log you drag onto this page or choose (<code>UE_game.log</code>), and only the lines the game writes after you connect it. It can't open any other file, and it never changes the log.</li>
--      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). Nothing is recorded in between.</li>
-+      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). After a move it also compares tiny grayscale copies of the window to see when the screen holds still; they're compared in memory and dropped at once. Nothing is recorded in between.</li>
+-      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab, except in the desktop app when Windows won't share the game window and you allow it: then the screen the game is on, with each picture cut to the game window and taken only while the game is in front. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). Nothing is recorded in between.</li>
++      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab, except in the desktop app when Windows won't share the game window and you allow it: then the screen the game is on, with each picture cut to the game window and taken only while the game is in front. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). After a move it also compares tiny grayscale copies of the window to see when the screen holds still; they're compared in memory and dropped at once. Nothing is recorded in between.</li>
        <li><b>Pictures stay in your browser.</b> This page hands each picture to the board analyzer open in another tab, which reads the board from it with the screenshot reader. The picture passes between the two tabs inside your browser. Pictures are kept as small previews in memory and are gone when you close the tabs. Auto Screenshot Mode never uploads a picture or your log.</li>
        <li><b>Boards, only if you share boards.</b> The board the analyzer reads from each picture is treated like any board you ask about. If board sharing is on (the switch under the analyzer's ask button), the board is shared for the odds study: its cells, day and tools, with no picture and nothing about you. It's shared once the next picture comes in, so a board you fixed is shared as you fixed it. Turn that switch off and nothing is shared.</li>
        <li><b>In the desktop app.</b> Tartarus Overlay finds the log and the game window itself, with no picker, and keeps your last 5 runs' pictures, boards and advice on your PC to review. See <a href="#desktop">In the desktop app</a>.</li>
 diff --git a/js/follow.js b/js/follow.js
-index 4653ff2..69978fd 100644
+index f5cacd5..6789171 100644
 --- a/js/follow.js
 +++ b/js/follow.js
 @@ -210,8 +210,8 @@
@@ -56,7 +56,7 @@ index 4653ff2..69978fd 100644
          else all[k] = prefs[k];
        }
        localStorage.setItem(KEY, JSON.stringify(all));
-@@ -372,7 +372,7 @@
+@@ -375,7 +375,7 @@
    function renderCaptures() {
      $('az-auto-caps').innerHTML = captures.map((c) => {
        const why = c.hits.length ? c.hits.map((h) => h.text || h.kind).slice(0, 3).join(', ') : c.kind;
@@ -65,7 +65,7 @@ index 4653ff2..69978fd 100644
      }).join('') || '<li class="az-auto-empty">No pictures yet. They come when the log shows a move, or when you press Take a picture now.</li>';
    }
  
-@@ -431,7 +431,7 @@
+@@ -434,7 +434,7 @@
    // js/auto.js). It goes by the browser's BroadcastChannel, which reaches
    // only this site's own pages in this browser. Nothing is uploaded.
    async function onFrame(f) {

@@ -1,7 +1,7 @@
-From 45507c895f353cf39b1229acd6b4520ff9aaa611 Mon Sep 17 00:00:00 2001
+From 114dbce1edcbe36ad7b5aaaaa8bf4c1f3b53e6ca Mon Sep 17 00:00:00 2001
 From: Nikos <nikos.stefanoudakis.g@gmail.com>
 Date: Sun, 18 Oct 2026 04:55:43 +0300
-Subject: [PATCH 1/2] Auto Screenshot: picture once the screen has changed and
+Subject: [PATCH 1/3] Auto Screenshot: picture once the screen has changed and
  then holds still
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,10 +11,10 @@ Claude-Session: https://claude.ai/code/session_017kDHzmcro361XiXmSqryRz
  1 file changed, 110 insertions(+), 3 deletions(-)
 
 diff --git a/js/capture.js b/js/capture.js
-index d059c58..2c40720 100644
+index 730c0b3..0e49a82 100644
 --- a/js/capture.js
 +++ b/js/capture.js
-@@ -28,6 +28,20 @@
+@@ -30,6 +30,20 @@
    let watch = null; // log lines worth showing while finding triggers
    let burst = null; // matched lines waiting for the animations to settle
    let pace = 1; // settle times are scaled by this: the game's Speed-up runs its animations faster
@@ -35,7 +35,7 @@ index d059c58..2c40720 100644
    let tail = null; // { post(message), stop() }
    let track = null;
    let imageCapture = null;
-@@ -262,7 +276,10 @@
+@@ -278,7 +292,10 @@
      // A "skip" line (a new day's banner) drops a picture still waiting to be
      // taken, as the screen is changing: the next screen's own line follows.
      if (rule.kind === 'skip') {
@@ -47,7 +47,7 @@ index d059c58..2c40720 100644
        burst = null;
        return;
      }
-@@ -276,11 +293,15 @@
+@@ -292,11 +309,15 @@
      // pictured).
      if (burst && burst.kind === 'treasure' && rule.kind === 'board') {
        clearTimeout(burst.timer);
@@ -64,7 +64,7 @@ index d059c58..2c40720 100644
      if (rule.rank > burst.rank) {
        burst.kind = rule.kind;
        burst.rank = rule.rank;
-@@ -289,15 +310,100 @@
+@@ -305,15 +326,100 @@
      if (burst.hits.length < 40) burst.hits.push({ kind: hit.kind, at: hit.at, text: hit.text });
      clearTimeout(burst.timer);
      burst.timer = setTimeout(fire, burst.settle);
@@ -161,12 +161,12 @@ index d059c58..2c40720 100644
 +    clearTimeout(b.look);
      const frame = await grab();
      if (frame) setState({ frames: state.frames + 1 });
--    emit('frame', { kind: b.kind, hits: b.hits, frame, why: frame ? '' : whyNot(), time: new Date() });
-+    emit('frame', { kind: b.kind, hits: b.hits, frame, why: frame ? '' : whyNot(), time: new Date(), waited: b.last ? Date.now() - b.last : 0, early: !!b.early, changed: !!b.changed, moved: b.moved || 0 });
+-    emit('frame', { kind: b.kind, hits: b.hits, frame, blank: isBlank(frame), why: frame ? '' : whyNot(), time: new Date() });
++    emit('frame', { kind: b.kind, hits: b.hits, frame, blank: isBlank(frame), why: frame ? '' : whyNot(), time: new Date(), waited: b.last ? Date.now() - b.last : 0, early: !!b.early, changed: !!b.changed, moved: b.moved || 0 });
    }
  
    // #endregion
-@@ -615,6 +721,7 @@
+@@ -713,6 +819,7 @@
      setRules,
      setWatch,
      setPace,

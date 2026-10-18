@@ -1,0 +1,119 @@
+From 082f440a53928b41c191273747d6d685b4967f9b Mon Sep 17 00:00:00 2001
+From: Nikos <nikos.stefanoudakis.g@gmail.com>
+Date: Sun, 18 Oct 2026 05:54:19 +0300
+Subject: [PATCH 3/3] Analyzer: advice at once, checked behind it, changed only
+ for a clearly better move that holds
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017kDHzmcro361XiXmSqryRz
+---
+ js/analyze.js | 57 +++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 49 insertions(+), 8 deletions(-)
+
+diff --git a/js/analyze.js b/js/analyze.js
+index 4d0acca..08f518d 100644
+--- a/js/analyze.js
++++ b/js/analyze.js
+@@ -52,7 +52,11 @@
+   // case after CHECK_MS, with what it has then. The user: a decision within a
+   // second of the picture, "faster is way better".
+   const CLEAR_SE = 3;
+-  const CHECK_MS = 700;
++  // Local build: the strategy's own pick shows at once, and the check goes
++  // on for up to CHECK_MS behind it (the player takes a moment to move
++  // anyway). It changes the advice only for a move ahead of the pick by
++  // CLEAR_SE of its paired margin, and says so.
++  const CHECK_MS = 3000;
+   const STEPS = ['patrol', 'manage', 'office', 'chain', 'event', 'ratway', 'choice'];
+   const STEP_NAMES = { patrol: 'Which door to patrol', manage: 'After the patrol', office: 'Instigate or Bestow', chain: 'A meal to pick, or Cancel', event: 'A special event', ratway: 'Sewer Ratway: any cell', choice: 'A tool or gift' };
+   const BEAST_KEYS = { m: 'mammoth', l: 'lion', w: 'wolf', r: 'rat' };
+@@ -661,7 +665,7 @@
+     const rounds = solver.shares.reduce((sum, s) => sum + s.rounds, 0);
+     solver.result = Object.assign(S.summarize(rows, rounds, solver.target, solver.goal), { done: solver.shares.every((s) => s.done) });
+     // Settled early: the workers stop, and their share of the processor with them.
+-    if (!solver.result.done && settled() && solver.workers) {
++    if (!solver.result.done && checkOver() && solver.workers) {
+       for (const w of solver.workers) w.postMessage({ stop: true });
+       for (const share of solver.shares) share.done = true;
+       solver.result.done = true;
+@@ -678,6 +682,12 @@
+   // nothing to compare. Until then no move is advised, so the advice never
+   // changes its mind a moment after it's shown.
+   function settled() {
++    // Local build: the strategy's own pick is advice at once.
++    if (fresh() && solver.instant) return true;
++    return checkOver();
++  }
++  // Whether the live check is over: finished, clear, or out of time.
++  function checkOver() {
+     const r = solver.result;
+     if (!r) return false;
+     if (r.done || r.options.length <= 1) return true;
+@@ -719,7 +729,37 @@
+ 
+   // The strategy's instant pick, unless the live check finds a clearly better
+   // move (by more than its paired margin), so the advice doesn't flicker.
++  // Local build: the advice on screen changes only when the check's new
++  // pick has held for HOLD_MS (or the check is over), so a pick that leads
++  // for a moment and falls back never shows.
++  const HOLD_MS = 800;
+   function bestMove() {
++    const raw = rawRecommendation();
++    if (!raw || !solver.st) return raw;
++    const h = solver.hold;
++    if (!h || h.id !== solver.id) {
++      solver.hold = { id: solver.id, rec: raw, want: null };
++      return raw;
++    }
++    if (S.sameAction(raw.action, h.rec.action)) {
++      h.rec = raw;
++      h.want = null;
++      return raw;
++    }
++    const now = Date.now();
++    if (!h.want || !S.sameAction(h.want.action, raw.action)) h.want = { action: raw.action, since: now };
++    if ((solver.result && solver.result.done) || now - h.want.since >= HOLD_MS) {
++      h.rec = raw;
++      h.want = null;
++      return raw;
++    }
++    // The advice already shown, with the check's latest numbers.
++    const ranked = solver.result ? solver.result.options : [];
++    const option = ranked.find((o) => S.sameAction(o.action, h.rec.action)) || h.rec.option;
++    return Object.assign({}, h.rec, { option });
++  }
++
++  function rawRecommendation() {
+     if (!solver.st) return null;
+     const pick = solver.instant;
+     const r = solver.result;
+@@ -729,11 +769,11 @@
+     const live = r && ranked.length > 1 && ((r.done && !r.early) || r.rounds >= LIVE_MIN) ? ranked[0] : null;
+     const mine = pick && ranked.find((o) => S.sameAction(o.action, pick.action));
+     if (!live) return pick ? Object.assign({ live: false }, pick, { option: mine || null }) : ranked.length === 1 ? { action: ranked[0].action, label: ranked[0].label, why: 'It’s the only move here.', live: true, option: ranked[0] } : null;
+-    // A better move must also win by a margin worth playing for: shared dice
+-    // make the paired margin narrow, and a near tie flipped the advice from
+-    // one screen to the next (report 337: End 2.85 against the strategy's
+-    // consume at 2.82).
+-    if (mine && (mine === live || live.mean - mine.mean <= Math.max(1.96 * mine.gapSe, SWITCH_MIN))) {
++    // A better move must also win by a margin worth playing for (report 337),
++    // and, while the check still runs (local build), by CLEAR_SE of its
++    // paired margin: it is looked at many times.
++    const margin = r.done && !r.early ? 1.96 : CLEAR_SE;
++    if (mine && (mine === live || live.mean - mine.mean <= Math.max(margin * mine.gapSe, SWITCH_MIN))) {
+       const why = mine === live ? pick.why : `${pick.why} The live check rates it about equal to the best.`;
+       return Object.assign({ live: true, rounds: r.rounds }, pick, { label: mine.label, why, option: mine });
+     }
+@@ -988,7 +1028,8 @@
+       detail = `${T.plural(c.moves.length, 'move')}, ${c.each.toLocaleString()} games each: ${c.played.toLocaleString()} of ${c.total.toLocaleString()} played`;
+     } else if (rec) {
+       title = rec.label;
+-      detail = rec.option ? expectText(solver.result.goal, rec.option, solver.st) : 'Checking with playouts…';
++      detail = rec.option ? expectText(solver.result.goal, rec.option, solver.st) : 'The strategy’s pick.';
++      if (!checkOver()) detail += ' Still checking: it changes only for a clearly better move.';
+     } else {
+       const day = `Day ${model.day} of ${model.maxDays}`;
+       title = 'Your board';
+-- 
+2.43.0
+

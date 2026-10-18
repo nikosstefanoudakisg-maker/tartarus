@@ -18,6 +18,7 @@ If one of my changes no longer fits upstream, the site is still published withou
 | --- | --- | --- |
 | Still picture | `patches/0001-…` (`js/capture.js`) | After a move, Auto Screenshot Mode takes the picture once the game window has changed and then holds still, instead of after a fixed 1.5–2.5 s wait. A window that never changes, or keeps flickering, still gets its picture at the old wait. |
 | Its switch and timings | `patches/0002-…` (`follow.html`, `js/follow.js`) | A switch on the Auto Screenshot page to turn it off, and how long each picture waited: "screen still", "still moving" or "no change seen". |
+| Advice at once | `patches/0003-…` (`js/analyze.js`) | The strategy's pick shows as soon as the board is read; the live check goes on behind it for up to 3 s, and changes the advice only for a clearly better move that holds for 0.8 s. |
 | Log 4 times a second | `tools/local-edits.js` | The game log is read every 250 ms (was 1 s). |
 | Agreement version | `tools/local-edits.js` | Upstream's version + 100, so the Auto Screenshot page asks again (it now compares tiny copies of the window). |
 | Tagged boards | `tools/local-edits.js` | Boards shared from this site carry `-nk` after the version tag, so the odds study can tell them apart. |
