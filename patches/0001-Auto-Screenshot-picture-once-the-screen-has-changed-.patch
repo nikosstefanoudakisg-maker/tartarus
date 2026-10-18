@@ -1,0 +1,179 @@
+From 45507c895f353cf39b1229acd6b4520ff9aaa611 Mon Sep 17 00:00:00 2001
+From: Nikos <nikos.stefanoudakis.g@gmail.com>
+Date: Sun, 18 Oct 2026 04:55:43 +0300
+Subject: [PATCH 1/2] Auto Screenshot: picture once the screen has changed and
+ then holds still
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017kDHzmcro361XiXmSqryRz
+---
+ js/capture.js | 113 ++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 110 insertions(+), 3 deletions(-)
+
+diff --git a/js/capture.js b/js/capture.js
+index d059c58..2c40720 100644
+--- a/js/capture.js
++++ b/js/capture.js
+@@ -28,6 +28,20 @@
+   let watch = null; // log lines worth showing while finding triggers
+   let burst = null; // matched lines waiting for the animations to settle
+   let pace = 1; // settle times are scaled by this: the game's Speed-up runs its animations faster
++  // Picture as soon as the screen holds still, rather than after the whole
++  // settle time. A tiny grayscale copy of the window is kept when a burst
++  // starts (the screen as it was). From a share of the settle time on, new
++  // copies are compared: once the screen has changed from that first copy
++  // (the move's animation has started) and STILL.needed copies in a row
++  // barely differ, the picture is taken. A screen that never changes leaves
++  // it to the settle time, which stays the latest a picture can come. The
++  // copies are compared in memory and dropped at once.
++  let fast = true;
++  // Pixels count as changed past `level` (of 255). Still: at most `still` of
++  // them differ between two copies. Changed: more than `moved` of them differ
++  // from the first copy (a small area such as one cell is enough).
++  const STILL = { first: 0.3, minMs: 300, every: 120, needed: 2, level: 16, still: 0.002, moved: 0.004, w: 160, h: 90 };
++  let sigCanvas = null;
+   let tail = null; // { post(message), stop() }
+   let track = null;
+   let imageCapture = null;
+@@ -262,7 +276,10 @@
+     // A "skip" line (a new day's banner) drops a picture still waiting to be
+     // taken, as the screen is changing: the next screen's own line follows.
+     if (rule.kind === 'skip') {
+-      if (burst) clearTimeout(burst.timer);
++      if (burst) {
++        clearTimeout(burst.timer);
++        clearTimeout(burst.look);
++      }
+       burst = null;
+       return;
+     }
+@@ -276,11 +293,15 @@
+     // pictured).
+     if (burst && burst.kind === 'treasure' && rule.kind === 'board') {
+       clearTimeout(burst.timer);
++      clearTimeout(burst.look);
+       fire();
+     }
+     // Lines in a burst become one frame, once the log has been quiet for the
+     // longest settle time among them.
+-    if (!burst) burst = { kind: rule.kind, rank: rule.rank, settle: 0, hits: [], timer: 0 };
++    if (!burst) {
++      burst = { kind: rule.kind, rank: rule.rank, settle: 0, hits: [], timer: 0 };
++      if (fast) baseline(burst);
++    }
+     if (rule.rank > burst.rank) {
+       burst.kind = rule.kind;
+       burst.rank = rule.rank;
+@@ -289,15 +310,100 @@
+     if (burst.hits.length < 40) burst.hits.push({ kind: hit.kind, at: hit.at, text: hit.text });
+     clearTimeout(burst.timer);
+     burst.timer = setTimeout(fire, burst.settle);
++    burst.last = Date.now();
++    if (fast) watchStill(burst);
++  }
++
++  // A tiny grayscale copy of the shared window, or null.
++  async function signature() {
++    const f = await grab();
++    if (!f) return null;
++    try {
++      if (!sigCanvas) {
++        sigCanvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(STILL.w, STILL.h) : document.createElement('canvas');
++        sigCanvas.width = STILL.w;
++        sigCanvas.height = STILL.h;
++      }
++      const g = sigCanvas.getContext('2d', { willReadFrequently: true });
++      g.drawImage(f, 0, 0, STILL.w, STILL.h);
++      const d = g.getImageData(0, 0, STILL.w, STILL.h).data;
++      const out = new Uint8Array(STILL.w * STILL.h);
++      for (let i = 0, j = 0; i < d.length; i += 4, j++) out[j] = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
++      return out;
++    } catch (e) {
++      return null;
++    } finally {
++      if (typeof f.close === 'function') f.close();
++    }
++  }
++
++  // The share of pixels that differ by more than STILL.level, 0 to 1.
++  function sigDiff(a, b) {
++    let n = 0;
++    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > STILL.level) n += 1;
++    return n / a.length;
++  }
++
++  // The screen as the burst starts, to tell when the move's animation has
++  // begun. Until it's there, nothing counts as changed.
++  async function baseline(b) {
++    const sig = await signature();
++    if (burst === b && !b.base) b.base = sig;
++  }
++
++  // Watches the burst's screen and takes its picture once it holds still.
++  // A new line in the burst starts the watch over.
++  function watchStill(b) {
++    clearTimeout(b.look);
++    const token = (b.token || 0) + 1;
++    b.token = token;
++    let prev = null;
++    let still = 0;
++    const live = () => burst === b && b.token === token;
++    const look = async () => {
++      if (!live()) return;
++      const sig = await signature();
++      if (!live()) return;
++      if (!sig) return; // no frames to compare: the settle time decides
++      // Not before the screen has moved from how it was when the burst
++      // started: a picture between the log line and the animation would show
++      // the board before the move.
++      if (!b.changed && b.base) {
++        const moved = sigDiff(b.base, sig);
++        b.moved = Math.max(b.moved || 0, moved);
++        if (moved > STILL.moved) b.changed = true;
++      }
++      if (prev) {
++        const d = sigDiff(prev, sig);
++        still = d <= STILL.still ? still + 1 : 0;
++        b.lastDiff = d;
++        if (still >= STILL.needed && b.changed) {
++          clearTimeout(b.timer);
++          b.early = true;
++          fire();
++          return;
++        }
++      }
++      prev = sig;
++      b.look = setTimeout(look, STILL.every);
++    };
++    b.look = setTimeout(look, Math.max(STILL.minMs, b.settle * STILL.first));
++  }
++
++  function setFast(on) {
++    fast = !!on;
++    if (!fast && burst) clearTimeout(burst.look);
++    return fast;
+   }
+ 
+   async function fire() {
+     const b = burst;
+     burst = null;
+     if (!b) return;
++    clearTimeout(b.look);
+     const frame = await grab();
+     if (frame) setState({ frames: state.frames + 1 });
+-    emit('frame', { kind: b.kind, hits: b.hits, frame, why: frame ? '' : whyNot(), time: new Date() });
++    emit('frame', { kind: b.kind, hits: b.hits, frame, why: frame ? '' : whyNot(), time: new Date(), waited: b.last ? Date.now() - b.last : 0, early: !!b.early, changed: !!b.changed, moved: b.moved || 0 });
+   }
+ 
+   // #endregion
+@@ -615,6 +721,7 @@
+     setRules,
+     setWatch,
+     setPace,
++    setFast,
+     captureNow,
+     grab,
+   };
+-- 
+2.43.0
+

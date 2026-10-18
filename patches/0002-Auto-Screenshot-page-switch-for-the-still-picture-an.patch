@@ -1,0 +1,94 @@
+From 38f72f475593717f36d7b34194c8038dfc91ad6b Mon Sep 17 00:00:00 2001
+From: Nikos <nikos.stefanoudakis.g@gmail.com>
+Date: Sun, 18 Oct 2026 04:55:43 +0300
+Subject: [PATCH 2/2] Auto Screenshot page: switch for the still picture, and
+ how long each picture waited
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017kDHzmcro361XiXmSqryRz
+---
+ follow.html  |  3 ++-
+ js/follow.js | 18 +++++++++++++-----
+ 2 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/follow.html b/follow.html
+index b46661d..f8dbcac 100644
+--- a/follow.html
++++ b/follow.html
+@@ -423,6 +423,7 @@
+       <p class="az-auto-note" id="az-auto-note" aria-live="polite"></p>
+       <div class="az-auto-options">
+         <label class="toggle"><input type="checkbox" id="az-auto-read"><span><strong>Read each picture into the board</strong><small>The advice refreshes after every move. Cells it's unsure of are marked Check: fix anything wrong in the analyzer and press Recheck.</small></span></label>
++        <label class="toggle"><input type="checkbox" id="az-auto-fast"><span><strong>Picture as soon as the screen is still</strong><small>After a move, tiny copies of the game window are compared: once the screen has changed and then stops changing, the picture is taken, instead of after a fixed wait. If pictures catch the board mid-animation, turn this off.</small></span></label>
+         <label class="toggle"><input type="checkbox" id="az-auto-speed"><span><strong>Speed-up is on in the game</strong><small>With the game’s Speed-up (top right of the prison) on, its animations are quicker, so pictures come sooner. Pressing Speed-up in the game flips this by itself.</small></span></label>
+       </div>
+       <ol class="az-auto-caps" id="az-auto-caps" aria-live="polite"></ol>
+@@ -443,7 +444,7 @@
+     <ul class="facts">
+       <li><b>Nothing before you agree.</b> Until you agree at the bottom of this page, its controls stay hidden: nothing can open your log or see any window, and the board analyzer takes no pictures.</li>
+       <li><b>One file, read only.</b> It reads the game log you drag onto this page or choose (<code>UE_game.log</code>), and only the lines the game writes after you connect it. It can't open any other file, and it never changes the log.</li>
+-      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). Nothing is recorded in between.</li>
++      <li><b>One window, only with the log connected.</b> It takes pictures of the one window you share, never a whole screen or a browser tab. It only does so while the game log is connected: when the log shows a move, or when you press Take a picture now, here or on the board analyzer (which asks this page to take it). After a move it also compares tiny grayscale copies of the window to see when the screen holds still; they're compared in memory and dropped at once. Nothing is recorded in between.</li>
+       <li><b>Pictures stay in your browser.</b> This page hands each picture to the board analyzer open in another tab, which reads the board from it with the screenshot reader. The picture passes between the two tabs inside your browser. Pictures are kept as small previews in memory and are gone when you close the tabs. Auto Screenshot Mode never uploads a picture or your log.</li>
+       <li><b>Boards, only if you share boards.</b> The board the analyzer reads from each picture is treated like any board you ask about. If board sharing is on (the switch under the analyzer's ask button), the board is shared for the odds study: its cells, day and tools, with no picture and nothing about you. It's shared once the next picture comes in, so a board you fixed is shared as you fixed it. Turn that switch off and nothing is shared.</li>
+       <li><b>In the desktop app.</b> Tartarus Overlay finds the log and the game window itself, with no picker, and keeps your last 5 runs' pictures, boards and advice on your PC to review. See <a href="#desktop">In the desktop app</a>.</li>
+diff --git a/js/follow.js b/js/follow.js
+index 4653ff2..69978fd 100644
+--- a/js/follow.js
++++ b/js/follow.js
+@@ -210,8 +210,8 @@
+   // player's agreement) is written only by the agreement at the bottom.
+   // Triggers and the watch pattern are saved only when changed from the
+   // defaults, so new defaults reach everyone who didn't change them.
+-  const OWN = ['rules', 'watch', 'read', 'speed'];
+-  const DEFAULTS = { rules: DEFAULT_RULES, watch: DEFAULT_WATCH, read: true, speed: false };
++  const OWN = ['rules', 'watch', 'read', 'speed', 'fast'];
++  const DEFAULTS = { rules: DEFAULT_RULES, watch: DEFAULT_WATCH, read: true, speed: false, fast: true };
+   const saved = load();
+   for (const k of ['rules', 'watch']) if (RETIRED.includes(saved[k])) delete saved[k];
+   const prefs = Object.assign({}, DEFAULTS, saved);
+@@ -219,7 +219,7 @@
+     try {
+       const all = load();
+       for (const k of OWN) {
+-        if (k !== 'read' && k !== 'speed' && prefs[k] === DEFAULTS[k]) delete all[k];
++        if (k !== 'read' && k !== 'speed' && k !== 'fast' && prefs[k] === DEFAULTS[k]) delete all[k];
+         else all[k] = prefs[k];
+       }
+       localStorage.setItem(KEY, JSON.stringify(all));
+@@ -372,7 +372,7 @@
+   function renderCaptures() {
+     $('az-auto-caps').innerHTML = captures.map((c) => {
+       const why = c.hits.length ? c.hits.map((h) => h.text || h.kind).slice(0, 3).join(', ') : c.kind;
+-      return `<li>${c.thumb ? `<a href="${c.full || c.thumb}" target="_blank" rel="noopener"><img src="${c.thumb}" alt="The game at ${esc(c.time.toLocaleTimeString())}"></a>` : '<span class="az-auto-nothumb"></span>'}<div><p><b>${esc(c.kind)}</b> · ${esc(c.time.toLocaleTimeString())}</p><p class="field-note">${esc(why)}</p><p class="field-note">${esc(readText(c))}</p></div></li>`;
++      return `<li>${c.thumb ? `<a href="${c.full || c.thumb}" target="_blank" rel="noopener"><img src="${c.thumb}" alt="The game at ${esc(c.time.toLocaleTimeString())}"></a>` : '<span class="az-auto-nothumb"></span>'}<div><p><b>${esc(c.kind)}</b> · ${esc(c.time.toLocaleTimeString())}${c.waited ? ` · ${(c.waited / 1000).toFixed(1)} s${c.early ? ', screen still' : c.changed ? ', still moving' : ', no change seen'}` : ''}</p><p class="field-note">${esc(why)}</p><p class="field-note">${esc(readText(c))}</p></div></li>`;
+     }).join('') || '<li class="az-auto-empty">No pictures yet. They come when the log shows a move, or when you press Take a picture now.</li>';
+   }
+ 
+@@ -431,7 +431,7 @@
+   // js/auto.js). It goes by the browser's BroadcastChannel, which reaches
+   // only this site's own pages in this browser. Nothing is uploaded.
+   async function onFrame(f) {
+-    const c = { id: nextId++, time: f.time, kind: f.kind, hits: f.hits || [], frame: !!f.frame, why: f.why || '', thumb: '', full: '', sent: false, read: null, state: '', asked: false, note: '' };
++    const c = { id: nextId++, time: f.time, waited: f.waited || 0, early: !!f.early, changed: !!f.changed, kind: f.kind, hits: f.hits || [], frame: !!f.frame, why: f.why || '', thumb: '', full: '', sent: false, read: null, state: '', asked: false, note: '' };
+     lastPicture = { at: Date.now(), kind: c.kind, ok: c.frame, why: c.why };
+     tell();
+     captures.unshift(c);
+@@ -587,6 +587,14 @@
+     save();
+   };
+   setSpeed(prefs.speed);
++  const setFast = (on) => {
++    prefs.fast = !!on;
++    if ($('az-auto-fast')) $('az-auto-fast').checked = prefs.fast;
++    if (C.setFast) C.setFast(prefs.fast);
++    save();
++  };
++  setFast(prefs.fast);
++  if ($('az-auto-fast')) $('az-auto-fast').addEventListener('change', (e) => setFast(e.target.checked));
+   $('az-auto-speed').addEventListener('change', (e) => setSpeed(e.target.checked));
+   C.on('hit', (h) => {
+     if (h.kind !== 'speed') return;
+-- 
+2.43.0
+
