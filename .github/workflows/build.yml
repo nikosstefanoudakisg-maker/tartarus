@@ -1,0 +1,117 @@
+# Rebuilds my Tartarus Simulator from the latest upstream version, with my
+# patches, edits and the live door odds, and publishes it on GitHub Pages.
+#
+# Every hour it checks whether anything changed (upstream's commit, this
+# repo's commit, or a day since the last build) and builds only then. A push
+# here or "Run workflow" always builds.
+#
+# If some of my changes no longer fit, the site is still published without
+# them, and the run fails so GitHub emails me. If the smoke test fails,
+# nothing is published and the last good site stays up.
+name: Build my Tartarus site
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: pages
+        uses: actions/configure-pages@v5
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          SITE: ${{ steps.pages.outputs.base_url }}
+          OWN: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          up="$(git ls-remote https://github.com/blahdot3h/tartarus-simulator refs/heads/main | cut -f1)"
+          live="$(curl -fsS "$SITE/build.json?t=$(date +%s)" || echo '{}')"
+          node -e '
+            const [up, own, raw] = process.argv.slice(1);
+            let live = {};
+            try { live = JSON.parse(raw); } catch (e) {}
+            const age = live.built ? (Date.now() - Date.parse(live.built)) / 3600000 : Infinity;
+            const why = !up ? "" : live.upstream !== up ? "upstream changed" : live.own !== own ? "my repo changed" : age >= 24 ? "a day since the last build" : "";
+            console.log(why ? `Building: ${why}.` : "Nothing changed: no build.");
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `build=${!!why}\n`);
+          ' "$up" "$OWN" "$live"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Build from the latest upstream
+        id: build
+        run: |
+          set +e
+          REPORT="$GITHUB_STEP_SUMMARY" bash build.sh
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 2: built, but some of my changes were left out. Publish anyway.
+          if [ "$code" != 0 ] && [ "$code" != 2 ]; then exit "$code"; fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Some of my changes no longer fit
+        if: steps.build.outputs.code == '2'
+        run: |
+          echo "::error::Published without some of my changes: upstream changed the same lines. See the run's summary."
+          exit 1
+
+  # GitHub turns off scheduled workflows in a public repo after 60 days
+  # without a commit, and this one never commits. Once in a while, an empty
+  # commit keeps it on (it also builds, as a push).
+  keep-alive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          last="$(git log -1 --format=%ct)"
+          days=$(( ($(date +%s) - last) / 86400 ))
+          if [ "$days" -lt 45 ]; then echo "Last commit $days days ago: nothing to do."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "Keep the scheduled build on ($days days without a commit)"
+          git push
