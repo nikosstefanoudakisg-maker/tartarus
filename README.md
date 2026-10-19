@@ -24,6 +24,7 @@ If one of my changes no longer fits upstream, the site is still published withou
 | Tagged boards | `tools/local-edits.js` | Boards shared from this site carry `-nk` after the version tag, so the odds study can tell them apart. |
 | Faster live check | `tools/local-edits.js` | The strategy's settings are built once per profile instead of every move: 13–16% more playouts, same results. |
 | Door odds | `tools/local-odds.js` | Normal to Legendary from the live boards, without doors that had a special event behind them; Supreme stays as upstream has it. Not applied when the newest board is more than 3 days old or there are under 2,000 doors. Replace odds stay as upstream has them. |
+| Retuned strategy | `tools/local-edits.js` | The rewards profile's weights from a strategy-lab retune (2026-10-19): 4.6955 Rainbows a run on 1,000,000 fresh prisons, against 4.6735 for an earlier retune and about 4.62 for upstream's weights. Dropped automatically when upstream retunes. |
 
 ## Using it with Tartarus Overlay
 

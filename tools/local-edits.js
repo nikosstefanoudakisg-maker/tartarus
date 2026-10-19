@@ -67,6 +67,17 @@ const EDITS = [
       '  };',
     ].join('\n'),
   },
+  {
+    // Rewards profile retuned on 2026-10-19 (strategy lab train, then a
+    // head-to-head on 1,000,000 fresh prisons, seed H2H, rewards on):
+    // 4.6955 +/- 0.0044 Rainbows a run against 4.6735 for the PC's own
+    // tuning, and about 4.62 for upstream's weights. Only matches upstream's
+    // current weights, so an upstream retune drops this edit and says so.
+    name: 'Rewards profile: retuned weights',
+    file: 'js/solver.js',
+    re: /rewards: \{ tierBase: 3, rainbowMult: 1\.5, wOpen: 1\.5, wNow: 0\.844, wWalk: 0\.75, wStep: 0\.5, wChain: 6, wStair: 0\.25, swapMaxTier: 3, minDevour: 0, execMargin: 0, acceptChain: true, wCrow: 1,/,
+    to: 'rewards: { tierBase: 2.5, rainbowMult: 1.125, wOpen: 1.125, wNow: 0.844, wWalk: 0.938, wStep: 0.5, wChain: 9, wStair: 0.25, swapMaxTier: 3, minDevour: 0, execMargin: -5, acceptChain: true, wCrow: 4, /* local build: retuned 2026-10-19 */',
+  },
 ];
 
 const rows = [];
